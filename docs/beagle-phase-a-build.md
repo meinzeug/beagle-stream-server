@@ -91,3 +91,9 @@ publish a commit-specific release. The default guest provisioning URL is
 ```text
 https://github.com/meinzeug/beagle-stream-server/releases/latest/download/beagle-stream-server-latest-ubuntu-24.04-amd64.deb
 ```
+
+The release workflow targets the full build commit and verifies the remote
+`beagle-v0.1.0-<short-sha>` tag. A pre-existing tag pointing elsewhere
+stops publication before any assets are replaced. When auditing earlier
+releases, compare the tag with the source commit in the build log and check
+the downloaded asset against `SHA256SUMS`.

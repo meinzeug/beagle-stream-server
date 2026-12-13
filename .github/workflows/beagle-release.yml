@@ -181,12 +181,21 @@ jobs:
           tag="${{ needs.version.outputs.release_tag }}"
           title="${{ needs.version.outputs.release_title }}"
           notes="BeagleStream Server ${tag} built from ${GITHUB_SHA}."
+          set -euo pipefail
+          ref="refs/tags/$tag"
+          existing="$(git ls-remote --refs origin "$ref" | cut -f1)"
+          if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+            echo "Refusing to overwrite a release from another commit" >&2
+            exit 1
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" --clobber dist/*.deb dist/SHA256SUMS
             gh release edit "$tag" --title "$title" --notes "$notes" --latest
           else
             gh release create "$tag" dist/*.deb dist/SHA256SUMS \
+              --target "$GITHUB_SHA" \
               --title "$title" \
               --notes "$notes" \
               --latest
           fi
+          test "$(git ls-remote --refs origin "$ref" | cut -f1)" = "$GITHUB_SHA"
