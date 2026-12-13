@@ -87,6 +87,7 @@ BeagleConfig load_config() {
   cfg.stream_server_id = cfg.vm_id.empty() ? "" : "beagle-stream-server-vm" + cfg.vm_id;
   cfg.wireguard_active = detect_wireguard_active();
   cfg.tls_insecure = truthy(get_value(values, "BEAGLE_TLS_INSECURE"));
+  cfg.manager_pinned_pubkey = get_value(values, "BEAGLE_MANAGER_PINNED_PUBKEY");
   return cfg;
 }
 

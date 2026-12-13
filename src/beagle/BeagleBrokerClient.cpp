@@ -32,12 +32,35 @@ std::string join_url(const std::string &base, const std::string &path) {
   return base + path;
 }
 
-std::string append_query_param(const std::string &url, const std::string &key, const std::string &value) {
-  if (url.empty() || key.empty() || value.empty()) {
-    return url;
+bool configure_manager_tls(CURL *curl, const BeagleConfig &cfg) {
+  const auto &pin = cfg.manager_pinned_pubkey;
+  if (!pin.empty()) {
+    // The installer supplies one SHA-256 SPKI digest. Never interpret a value
+    // from the environment as a file name or a list of alternative keys.
+    constexpr auto alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if (pin.size() != 52 || pin.compare(0, 8, "sha256//") != 0 ||
+        pin.find_first_not_of(alphabet, 8) != 51 || pin.back() != '=') {
+      return false;
+    }
+#if LIBCURL_VERSION_NUM >= 0x075500
+    if (curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https") != CURLE_OK) {
+#else
+    if (curl_easy_setopt(curl, CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTPS)) != CURLE_OK) {
+#endif
+      return false;
+    }
+    if (curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin.c_str()) != CURLE_OK) {
+      return false;
+    }
+  } else if (!cfg.tls_insecure) {
+    return true;  // Default CA and hostname verification.
   }
-  const char separator = url.find('?') == std::string::npos ? '?' : '&';
-  return url + separator + key + "=" + value;
+
+  // A provisioned key authenticates a private manager even before it has a
+  // public DNS name. libcurl still verifies that key during the TLS handshake.
+  // The legacy explicit local test switch cannot override a configured pin.
+  return curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L) == CURLE_OK &&
+         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L) == CURLE_OK;
 }
 
 bool http_success(long status_code) {
@@ -73,22 +96,14 @@ std::string BeagleBrokerClient::http_get(const std::string &path, long *status_c
   headers = curl_slist_append(headers, token_header.c_str());
   headers = curl_slist_append(headers, "Content-Type: application/json");
 
-  auto url = join_url(cfg_.control_plane_url, path);
-  if (path.find("/config") != std::string::npos) {
-    url = append_query_param(url, "access_token", cfg_.api_token);
-  }
+  const auto url = join_url(cfg_.control_plane_url, path);
   curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
   curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_response);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
-  if (cfg_.tls_insecure) {
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-  }
-
-  const CURLcode result = curl_easy_perform(curl);
+  const CURLcode result = configure_manager_tls(curl, cfg_) ? curl_easy_perform(curl) : CURLE_BAD_FUNCTION_ARGUMENT;
   long code = 0;
   curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
   if (status_code) {
@@ -134,12 +149,7 @@ std::string BeagleBrokerClient::http_post(const std::string &path, const std::st
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 5L);
-  if (cfg_.tls_insecure) {
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-  }
-
-  const CURLcode result = curl_easy_perform(curl);
+  const CURLcode result = configure_manager_tls(curl, cfg_) ? curl_easy_perform(curl) : CURLE_BAD_FUNCTION_ARGUMENT;
   long code = 0;
   curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
   if (status_code) {

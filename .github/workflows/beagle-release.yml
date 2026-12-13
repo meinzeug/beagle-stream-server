@@ -36,6 +36,20 @@ jobs:
           echo "release_title=BeagleStream Server ${build_version} (${short_sha})" >> "${GITHUB_OUTPUT}"
           echo "short_sha=${short_sha}" >> "${GITHUB_OUTPUT}"
 
+  broker-tls:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise manager GET and POST with a private TLS certificate
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev libboost-log-dev nlohmann-json3-dev
+          python3 tests/integration/beagle_broker_tls.py
+
   build-deb:
     needs: version
     runs-on: ubuntu-24.04
@@ -148,6 +162,7 @@ jobs:
     needs:
       - version
       - build-deb
+      - broker-tls
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

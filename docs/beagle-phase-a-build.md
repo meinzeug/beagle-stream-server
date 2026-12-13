@@ -67,20 +67,27 @@ cmake -S . -B build/beagle-check \
 cmake --build build/beagle-check --target sunshine -j"$(nproc)"
 ```
 
-Runtime configuration is read from `/etc/beagle/stream-server.env`. Tokens must
-not be committed. TLS verification is enabled by default; only set
-`BEAGLE_TLS_INSECURE=1` for local test systems.
+The service loads its settings from `/etc/beagle/stream-server.env`. Keep this
+file readable only by root. The default TLS policy verifies the certificate
+chain and the manager hostname.
+
+On a private installation, provisioning can set `BEAGLE_MANAGER_PINNED_PUBKEY`
+to a single `sha256//` digest of the manager's public key in DER SubjectPublicKeyInfo
+format, encoded as base64. Use the same trusted key as the installation callback.
+With a pin configured, the broker requires HTTPS and authenticates the manager
+by that key, including on hosts with a self-signed certificate. A different key
+blocks registration and policy retrieval. Update the pin through the trusted
+provisioning channel when rotating the manager key. The legacy local test option
+`BEAGLE_TLS_INSECURE=1` cannot override a configured pin.
+
+Run `python3 tests/integration/beagle_broker_tls.py` with g++, libcurl,
+Boost.Log, nlohmann-json and OpenSSL to check the native client locally.
 
 ## Release DEB
 
-The `BeagleStream Server Release` workflow runs on `beagle/phase-a` pushes and
-publishes a mutable prerelease named `beagle-phase-a`.
-
-Stable Beagle OS VM guest-prep URL:
+After the package build and broker tests pass, pushes to `beagle/phase-a`
+publish a commit-specific release. The default guest provisioning URL is
 
 ```text
-https://github.com/meinzeug/beagle-stream-server/releases/download/beagle-phase-a/beagle-stream-server-latest-ubuntu-24.04-amd64.deb
+https://github.com/meinzeug/beagle-stream-server/releases/latest/download/beagle-stream-server-latest-ubuntu-24.04-amd64.deb
 ```
-
-Beagle OS VM provisioning tries this package first and falls back to the
-upstream Sunshine `.deb` only if this mutable Phase A asset is not available.

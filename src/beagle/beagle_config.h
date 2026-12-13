@@ -11,6 +11,7 @@ struct BeagleConfig {
   std::string stream_server_id;
   bool wireguard_active = false;
   bool tls_insecure = false;
+  std::string manager_pinned_pubkey;
 };
 
 BeagleConfig load_config();
